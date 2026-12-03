@@ -647,6 +647,17 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   white-space: nowrap;
 }
 
+.chip-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 0 0 2px;
+}
+
 /* ── Post card ── */
 .feed { display: flex; flex-direction: column; }
 
@@ -691,6 +702,16 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   border-radius: var(--r-md);
   margin-bottom: 10px;
   max-height: 420px;
+  background: var(--surface);
+  display: block;
+}
+
+.post-image {
+  width: 100%;
+  border-radius: var(--r-md);
+  margin-bottom: 10px;
+  max-height: 520px;
+  object-fit: cover;
   background: var(--surface);
   display: block;
 }

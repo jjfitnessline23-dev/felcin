@@ -4,6 +4,7 @@
   "private": true,
   "homepage": "https://felcin.com",
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
     "@capacitor-firebase/authentication": "^7.0.0",
     "@capacitor-firebase/firestore": "^7.0.0",
     "@capacitor/android": "^7.0.0",
@@ -29,6 +30,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-scripts": "5.0.1",
+    "recharts": "^2.15.4",
     "web-vitals": "^2.1.4"
   },
   "devDependencies": {

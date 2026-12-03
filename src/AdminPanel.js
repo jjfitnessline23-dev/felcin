@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { logError } from './logError';
+import AdminCharts from './AdminCharts';
 
 const TABS = ['overview', 'users', 'posts', 'comments', 'audit', 'errors'];
 const TAB_LABELS = {
@@ -202,6 +203,7 @@ function AdminPanel() {
               </div>
             ))}
           </div>
+          <AdminCharts users={users} posts={posts} />
           <div className="admin-block">
             <h3 className="admin-block-title">Recent Admin Activity</h3>
             {auditLogs.length === 0 ? <p className="muted">No actions recorded yet.</p> : null}

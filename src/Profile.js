@@ -3,8 +3,9 @@ import { collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'firebase/fi
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { auth, db, storage } from './firebase';
 import { logError } from './logError';
+import { moderateImage } from './moderateImage';
 
-function Profile({ userId }) {
+function Profile({ userId, onPhotoChange }) {
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +99,11 @@ function Profile({ userId }) {
 
   const uploadProfilePhoto = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    const type = file.type || '';
+    const name = (file.name || '').toLowerCase();
+    const looksLikeImage =
+      type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/.test(name);
+    if (!looksLikeImage) {
       setPhotoError('Please choose an image file.');
       return;
     }
@@ -112,6 +117,13 @@ function Profile({ userId }) {
     setPhotoError('');
     setPhotoUploading(true);
     try {
+      const check = await moderateImage(file);
+      if (!check.allowed) {
+        setPhotoError(check.reason || 'This image can’t be used here. Please choose another.');
+        setPhotoUploading(false);
+        return;
+      }
+
       const photoRef = ref(storage, `profilePictures/${auth.currentUser.uid}/${Date.now()}_${file.name}`);
       await new Promise((resolve, reject) => {
         const task = uploadBytesResumable(photoRef, file);
@@ -120,6 +132,7 @@ function Profile({ userId }) {
       const photoURL = await getDownloadURL(photoRef);
       await setDoc(doc(db, 'userProfiles', auth.currentUser.uid), { photoURL }, { merge: true });
       setProfile((prev) => ({ ...prev, photoURL }));
+      onPhotoChange?.(photoURL);
     } catch (error) {
       logError('Profile.uploadProfilePhoto', error);
       setPhotoError('Failed to upload profile picture.');
@@ -154,7 +167,11 @@ function Profile({ userId }) {
                   <input
                     type="file"
                     accept="image/*"
-                    onChange={(e) => uploadProfilePhoto(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      e.target.value = '';
+                      uploadProfilePhoto(file);
+                    }}
                     style={{ display: 'none' }}
                     disabled={photoUploading}
                   />
@@ -239,8 +256,9 @@ function Profile({ userId }) {
               <div className="post-meta">
                 <span className="post-author">{profile?.displayName || 'User'}</span>
               </div>
-              {post.videoUrl && <video className="post-video" src={post.videoUrl} controls />}
               {post.text && <p className="post-text">{post.text}</p>}
+              {post.imageUrl && <img className="post-image" src={post.imageUrl} alt="" loading="lazy" />}
+              {post.videoUrl && <video className="post-video" src={post.videoUrl} controls />}
               <div className="post-actions">
                 <button className="action-btn">Like {post.likes || 0}</button>
                 <button className="action-btn">Comments {post.commentsCount || 0}</button>

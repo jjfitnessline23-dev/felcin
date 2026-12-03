@@ -20,9 +20,11 @@ import Profile from './Profile';
 import Explore from './Explore';
 import Messages from './Messages';
 import AdminPanel from './AdminPanel';
+import Concierge from './Concierge';
 import PolicyPage from './PolicyPage';
 import { useWelcomeNotification } from './welcomeNotification';
 import { logError } from './logError';
+import { moderateImage } from './moderateImage';
 import './index.css';
 
 function getAuthErrorMessage(errorCode) {
@@ -103,6 +105,7 @@ function App() {
   const [currentUserPhoto, setCurrentUserPhoto] = useState('');
   const [input, setInput] = useState('');
   const [videoFile, setVideoFile] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [postError, setPostError] = useState('');
@@ -224,8 +227,8 @@ function App() {
       return;
     }
 
-    if (!input.trim() && !videoFile) {
-      setPostError('Write something or upload a video.');
+    if (!input.trim() && !videoFile && !imageFile) {
+      setPostError('Write something or add a photo or video.');
       return;
     }
 
@@ -241,12 +244,58 @@ function App() {
       }
     }
 
+    if (imageFile) {
+      const type = imageFile.type || '';
+      const name = (imageFile.name || '').toLowerCase();
+      const looksLikeImage =
+        type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/.test(name);
+      if (!looksLikeImage) {
+        setPostError('That file is not an image.');
+        return;
+      }
+      const maxBytes = 10 * 1024 * 1024;
+      if (imageFile.size > maxBytes) {
+        setPostError('Photo is too large. Maximum size is 10MB.');
+        return;
+      }
+    }
+
     setPostError('');
     setUploading(true);
     setUploadProgress(0);
 
     try {
+      if (imageFile) {
+        const check = await moderateImage(imageFile);
+        if (!check.allowed) {
+          setPostError(check.reason || 'This image can’t be posted. Please choose another.');
+          setUploading(false);
+          return;
+        }
+      }
+
       let videoUrl = null;
+      let imageUrl = null;
+
+      if (imageFile) {
+        const imageRef = ref(
+          storage,
+          `photos/${user.uid}/${Date.now()}_${imageFile.name}`
+        );
+        await new Promise((resolve, reject) => {
+          const task = uploadBytesResumable(imageRef, imageFile);
+          task.on(
+            'state_changed',
+            (snapshot) => {
+              const pct = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+              setUploadProgress(pct);
+            },
+            (error) => reject(error),
+            () => resolve()
+          );
+        });
+        imageUrl = await getDownloadURL(imageRef);
+      }
 
       if (videoFile) {
         const videoRef = ref(
@@ -273,6 +322,7 @@ function App() {
       await addDoc(collection(db, 'users', user.uid, 'posts'), {
         text: input.trim(),
         videoUrl,
+        imageUrl,
         likes: 0,
         commentsCount: 0,
         createdAt: serverTimestamp(),
@@ -280,6 +330,7 @@ function App() {
 
       setInput('');
       setVideoFile(null);
+      setImageFile(null);
       setUploadProgress(0);
     } catch (error) {
       logError('App.addPost', error);
@@ -523,18 +574,58 @@ function App() {
                 <div className="composer-toolbar">
                   <div className="composer-toolbar-left">
                     <label className="tool-btn">
+                      \ud83d\uddbc\ufe0f Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          setImageFile(e.target.files?.[0] || null);
+                          e.target.value = '';
+                        }}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    <label className="tool-btn">
                       \ud83d\udcf9 Video
                       <input
                         type="file"
                         accept="video/*"
-                        onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          setVideoFile(e.target.files?.[0] || null);
+                          e.target.value = '';
+                        }}
                         style={{ display: 'none' }}
                       />
                     </label>
-                    {videoFile && <span className="chip">\ud83d\udcce {videoFile.name}</span>}
+                    {imageFile && (
+                      <span className="chip">
+                        \ud83d\udcce {imageFile.name}
+                        <button
+                          type="button"
+                          className="chip-remove"
+                          onClick={() => setImageFile(null)}
+                          aria-label="Remove photo"
+                        >
+                          \u00d7
+                        </button>
+                      </span>
+                    )}
+                    {videoFile && (
+                      <span className="chip">
+                        \ud83d\udcce {videoFile.name}
+                        <button
+                          type="button"
+                          className="chip-remove"
+                          onClick={() => setVideoFile(null)}
+                          aria-label="Remove video"
+                        >
+                          \u00d7
+                        </button>
+                      </span>
+                    )}
                   </div>
                   <button className="primary-btn pill-btn" onClick={addPost} disabled={uploading}>
-                    {uploading ? (videoFile ? `Uploading ${uploadProgress}%` : 'Posting\u2026') : 'Post'}
+                    {uploading ? ((videoFile || imageFile) ? `Uploading ${uploadProgress}%` : 'Posting\u2026') : 'Post'}
                   </button>
                 </div>
                 {postError ? <p className="error-text">{postError}</p> : null}
@@ -544,11 +635,13 @@ function App() {
         )}
 
         {currentPage === 'feed'    && <Feed />}
-        {currentPage === 'profile' && <Profile userId={user.uid} />}
+        {currentPage === 'profile' && <Profile userId={user.uid} onPhotoChange={setCurrentUserPhoto} />}
         {currentPage === 'explore' && <Explore />}
         {currentPage === 'messages' && <Messages currentUser={user} />}
         {currentPage === 'admin' && isAdminUser && <AdminPanel />}
       </div>
+
+      <Concierge user={user} />
     </div>
   );
 }

@@ -105,6 +105,9 @@ function Feed() {
                 <span className="post-time">{formatTime(post.createdAt)}</span>
               </div>
               {post.text && <p className="post-text">{post.text}</p>}
+              {post.imageUrl && (
+                <img className="post-image" src={post.imageUrl} alt="" loading="lazy" />
+              )}
               {post.videoUrl && (
                 <video className="post-video" src={post.videoUrl} controls />
               )}
